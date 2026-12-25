@@ -5,6 +5,8 @@ export type GenerateInput = {
   shell?: "bash" | "sh" | "zsh" | "fish";
   distro?: string;
   experience?: "beginner" | "intermediate" | "advanced";
+  previousScript?: string;
+  refinementInstruction?: string;
 };
 
 export type GenerationResult = {
@@ -46,6 +48,29 @@ export function validateInput(value: unknown): GenerateInput {
   if (task.length > TASK_MAX_LENGTH) {
     throw new AppError(413, "TASK_TOO_LONG", `Task must be ${TASK_MAX_LENGTH} characters or fewer.`);
   }
+  const hasPreviousScript = body.previousScript !== undefined;
+  const hasRefinementInstruction = body.refinementInstruction !== undefined;
+  if (hasPreviousScript !== hasRefinementInstruction) {
+    throw new AppError(400, "INCOMPLETE_REFINEMENT", "A refinement request must include both the current script and the requested change.");
+  }
+  let previousScript: string | undefined;
+  let refinementInstruction: string | undefined;
+  if (hasPreviousScript && hasRefinementInstruction) {
+    if (typeof body.previousScript !== "string" || !body.previousScript.trim()) {
+      throw new AppError(400, "INVALID_PREVIOUS_SCRIPT", "The current script must be a non-empty string.");
+    }
+    if (body.previousScript.length > 20_000) {
+      throw new AppError(413, "SCRIPT_TOO_LONG", "The current script must be 20,000 characters or fewer.");
+    }
+    if (typeof body.refinementInstruction !== "string" || !body.refinementInstruction.trim()) {
+      throw new AppError(400, "REFINEMENT_REQUIRED", "Describe the change you want to make to the script.");
+    }
+    if (body.refinementInstruction.length > 1_500) {
+      throw new AppError(413, "REFINEMENT_TOO_LONG", "A refinement request must be 1,500 characters or fewer.");
+    }
+    previousScript = body.previousScript;
+    refinementInstruction = body.refinementInstruction.trim();
+  }
   const allowedDistro = new Set(["Ubuntu / Debian", "Fedora / RHEL", "Arch Linux", "Portable Linux"]);
   if (body.distro !== undefined && (typeof body.distro !== "string" || !allowedDistro.has(body.distro))) {
     throw new AppError(400, "INVALID_DISTRO", "Choose a supported Linux target.");
@@ -63,5 +88,7 @@ export function validateInput(value: unknown): GenerateInput {
     shell: (typeof body.shell === "string" ? body.shell : "bash") as GenerateInput["shell"],
     distro: typeof body.distro === "string" ? body.distro : "Portable Linux",
     experience: (typeof body.experience === "string" ? body.experience : "beginner") as GenerateInput["experience"],
+    previousScript,
+    refinementInstruction,
   };
 }

@@ -2,6 +2,8 @@ import { timingSafeEqual } from "node:crypto";
 import { AppError, validateInput } from "@/lib/contracts";
 import { generateWithGemini } from "@/lib/gemini";
 
+const MAX_REQUEST_BYTES = 120_000;
+
 function matchesSecret(a: string, b: string) {
   const left = Buffer.from(a);
   const right = Buffer.from(b);
@@ -19,11 +21,11 @@ export async function generateResponse(request: Request, requireAppKey: boolean)
       if (!token || !matchesSecret(token, expected)) throw new AppError(401, "UNAUTHORIZED", "A valid Bearer app API key is required.");
     }
     const contentLength = Number(request.headers.get("content-length") ?? 0);
-    if (contentLength > 20_000) throw new AppError(413, "REQUEST_TOO_LARGE", "Request body must be 20 KB or smaller.");
+    if (contentLength > MAX_REQUEST_BYTES) throw new AppError(413, "REQUEST_TOO_LARGE", "Request body must be 120 KB or smaller.");
     let body: unknown;
     try {
       const raw = await request.text();
-      if (raw.length > 20_000) throw new AppError(413, "REQUEST_TOO_LARGE", "Request body must be 20 KB or smaller.");
+      if (new TextEncoder().encode(raw).byteLength > MAX_REQUEST_BYTES) throw new AppError(413, "REQUEST_TOO_LARGE", "Request body must be 120 KB or smaller.");
       body = JSON.parse(raw);
     } catch (error) {
       if (error instanceof AppError) throw error;

@@ -7,6 +7,7 @@
 - Responsive, dark terminal-inspired generator UI.
 - Direct, server-side Gemini `generateContent` API integration.
 - Bash, POSIX `sh`, Zsh, or Fish output, with a plain-language explanation, assumptions, and a safety review.
+- Iterative refinement: ask for a change to the current script and receive a complete updated version with the current script supplied as context.
 - Line-by-line explanations, specific line-numbered safety findings, and detected tool/distribution compatibility notes.
 - Five recent generated scripts stored in browser local storage only, with a clear-history control.
 - Lightweight server-side checks for common destructive or privileged command patterns. These checks are advisory and cannot prove a script is safe.
@@ -94,6 +95,8 @@ Request:
 
 `task` is required (1–6,000 characters). `shell` supports `bash` (default), POSIX `sh`, `zsh`, and `fish`. The generator adapts syntax and the shebang to the selected shell, but generated scripts are not executed or linted in a matching shell here. Supported `distro` values are `Portable Linux`, `Ubuntu / Debian`, `Fedora / RHEL`, and `Arch Linux`. `experience` supports `beginner`, `intermediate`, and `advanced`.
 
+To refine an existing script, include both optional fields `previousScript` (up to 20,000 characters) and `refinementInstruction` (up to 1,500 characters). The response contains a complete replacement script, not a patch. The browser interface adds the current script as context when a user asks for a refinement. Scripts are still never executed by the app.
+
 Success response (example):
 
 ```json
@@ -154,7 +157,7 @@ Returns an OpenAPI 3.1 JSON document.
 | --- | --- |
 | `400` | Invalid JSON, missing task, or unsupported input value. |
 | `401` | Missing or incorrect Bearer app API key. |
-| `413` | Body is larger than 20 KB or task is longer than 6,000 characters. |
+| `413` | Body is larger than 120 KB, task is longer than 6,000 characters, current script is longer than 20,000 characters, or refinement is longer than 1,500 characters. |
 | `429` | Gemini provider rate limit. Retry after waiting. |
 | `502` | Provider failure or malformed model output. |
 | `503` | Gemini or external authentication is not configured. |

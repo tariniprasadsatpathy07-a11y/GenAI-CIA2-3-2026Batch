@@ -71,6 +71,7 @@ export default function Generator() {
   const [voiceMessage, setVoiceMessage] = useState("");
   const [recent, setRecent] = useState<RecentScript[]>([]);
   const [recentReady, setRecentReady] = useState(false);
+  const [refinement, setRefinement] = useState("");
   const recognitionRef = useRef<SpeechRecognizer | null>(null);
 
   useEffect(() => {
@@ -105,12 +106,31 @@ export default function Generator() {
 
   async function generate() {
     if (!task.trim() || busy) return;
-    setBusy(true); setError(""); setCopied(false); setResult(null); setActiveTab("script");
+    setBusy(true); setError(""); setCopied(false); setResult(null); setRefinement(""); setActiveTab("script");
     try {
       const response = await fetch("/api/generate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ task, shell, distro, experience }) });
       const body = await response.json();
       if (!response.ok || !body.ok) throw new Error(body.error?.message || "Could not generate a script. Please try again.");
       setResult(body.data as GenerationResult);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not reach the generator. Check your connection and try again.");
+    } finally { setBusy(false); }
+  }
+
+  async function refineScript() {
+    if (!result?.script || !refinement.trim() || busy) return;
+    setBusy(true); setError(""); setCopied(false);
+    try {
+      const response = await fetch("/api/generate", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ task, shell, distro, experience, previousScript: result.script, refinementInstruction: refinement.trim() }),
+      });
+      const body = await response.json();
+      if (!response.ok || !body.ok) throw new Error(body.error?.message || "Could not refine the script. Please try again.");
+      setResult(body.data as GenerationResult);
+      setRefinement("");
+      setActiveTab("script");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not reach the generator. Check your connection and try again.");
     } finally { setBusy(false); }
@@ -216,6 +236,12 @@ export default function Generator() {
           <div className="notice"><Icon name="info" size={13}/><span>Generated with {result.provider} · {result.model} · Request {result.requestId.slice(0, 8)}</span></div>
         </>}
       </section>
+      {result && !result.needsClarification && <section className="refine-panel" aria-label="Refine generated script">
+        <div className="refine-heading"><div><strong>Refine this script</strong><span>Ask for a change; ShellSmith will return a complete updated script.</span></div><span className="refine-context">Current script included as context</span></div>
+        <label htmlFor="refinement" className="visually-hidden">Describe how to change this script</label>
+        <textarea id="refinement" className="refine-input" maxLength={1500} placeholder="e.g. Add clear error messages if the backup copy fails..." value={refinement} onChange={(event) => setRefinement(event.target.value)} onKeyDown={(event) => { if ((event.ctrlKey || event.metaKey) && event.key === "Enter") { event.preventDefault(); void refineScript(); } }} disabled={busy}/>
+        <div className="refine-actions"><span>Review the updated script and safety notes before using it. · {refinement.length} / 1,500</span><button className="generate-btn" type="button" onClick={() => void refineScript()} disabled={!refinement.trim() || busy}>{busy ? <><span className="spinner"/>Updating...</> : <>Update script <Icon name="arrow" size={13}/></>}</button></div>
+      </section>}
       <div className="success-note" aria-live="polite">{copied ? "Script copied to clipboard." : ""}</div>
       <footer className="footer"><span>Made for careful command-line work.</span><div className="footer-right"><span>NO AUTO-EXECUTION</span><Link href="/docs">API reference</Link><a href="/api/v1/health" target="_blank" rel="noreferrer">Service status ↗</a></div></footer>
     </main>
